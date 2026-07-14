@@ -4,11 +4,9 @@ import android.content.Context;
 import android.net.Uri;
 import android.util.Log;
 import androidx.annotation.NonNull;
-import com.example.giamsatbaitap.TeacherHomeActivity;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
-import java.util.UUID;
 import java.io.IOException;
 import okhttp3.Call;
 import okhttp3.Callback;
@@ -17,13 +15,12 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
-import org.json.JSONObject;
 
-    public class SupabaseManager {
+public class SupabaseManager {
         private static final String SUPABASE_DATABASE_URL="https://eyxpaucztuaxemvpttnu.supabase.co/rest/v1/";//duong dan den database
-        private static final String SUPABASE_STORAGE_URL="https://eyxpaucztuaxemvpttnu.supabase.co/storage/v1/object/";//dường dẫn đến database
+        private static final String SUPABASE_STORAGE_URL="https://eyxpaucztuaxemvpttnu.supabase.co/storage/v1/object/";//dường dẫn đến storage
         private static final String SUPABASE_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV5eHBhdWN6dHVheGVtdnB0dG51Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg3NjQyNjAsImV4cCI6MjA5NDM0MDI2MH0.o79SpQNVVcCqmEisYaPaHvMgGMWe18Npq722y8AiFp0";
-
+        private static final String SUPABASE_AUTH_URL="https://eyxpaucztuaxemvpttnu.supabase.co/auth/v1/";
         private static OkHttpClient client = new OkHttpClient();//OkHttpClient đóng vai trò là trinh duyet web, để tải được file lên supabase; OkHttpClient rất nặng nên 1 mobile app chỉ tạo duy nhất 1 OkHttpClient,
                                                                // mỗi khi 1 giáo viên nào đó tải file lên thì là đang dùng chính OkHttpClient duy nhất đó. Hàm tải file gốc từ google server hoặc từ storage trong điện thoại về RAM
                                                               //Tránh các file khác nhau nhưng có tên trùng nhau, file sau đè lên file trước, tên file dùng UUID.random(): tạo cho mỗi file 1 ten ngau nhien, xác suất trùng tên file bằng 0
@@ -31,7 +28,7 @@ import org.json.JSONObject;
 
 
 
-        //Interface Callback: lý do tạo vì upFileToSupabase và saveFileToSupabase đều chạy ở luồng phụ, chỉ có Main Thread(TeacherHomeActivity, StudentHomeActivity,Register, Login) mới hiện đc thông báo ra màn hình nên tạo Interface Callback để truyền thông báo ra TeacherHomeActivity
+        //Interface Callback: lý do tạo vì upFileToSupabase và saveFileToSupabase đều chạy ở luồng phụ, chỉ có Main Thread(TeacherHomeActivity, StudentHomeActivity,Register, Login) mới hiện đc thông báo ra màn hình nên tạo Interface Callback để truyền thông báo ra MainThread
         public interface SupabaseCallback{//Tùy thời điểm, có thể là MainThread gọi callback, hoặc Supabase gọi callback nhưng thấy quá trình chọn file, gửi file lên storage, database đều là supabase gọi callback nên đặt tên interface là SupabaseCallback
             void onSuccess(String successMessage);
             void onError(String errorMessage);
@@ -39,16 +36,15 @@ import org.json.JSONObject;
 
 
 
-
         //Hàm đổi lấy byte file gốc, rồi chuyển byte file gốc lên RAM
         public static byte[] getBytes( Context context,Uri uri) throws Exception{//throws Exception nghia la ham nay co the gap loi nhu file k ton tai, loi doc/ghi, quyen truy cap
-                                                                                 //neu gap loi, k xu ly loi o day ma nem loi nay ra ngoai cho noi nao do goi ham nay xu ly
+                                                                                 //neu gap loi, k xu ly loi o day ma nem loi nay ra ngoai, cho noi nao do goi ham nay xu ly
 
             InputStream inputStream = context.getContentResolver().openInputStream(uri);//neu file luu trong gg drive, onedrive,thuc chat cac file nay nam o server gg, duong ong inputStream (trong RAM) tải tung bit 0,1 ve RAM
                                                                                        //neu file co san o storage dien thoai, duong ong inputStream cung tai tung bit 0,1 ve RAM
             ByteArrayOutputStream byteBuffer= new ByteArrayOutputStream();//xo de hứng byte tu inputStream, vi inputStream va byteBuffer mac du cung trong RAM nhung k co ket noi vat ly nen can buffer de chuyen byte
             int bufferSize=1024;
-            byte[] buffer = new byte[bufferSize];//tao mang buffer kich thuoc 1024 byte
+            byte[] buffer = new byte[bufferSize];//inputStream->buffer->byteBuffer
             int len;//so byte thuc te ma buffer đọc đc tu inputStream
             while((len=inputStream.read(buffer))!=-1){//so byte thuc te buffer doc dc tu inputStream vẫn khác 0(len=-1 nghĩa là inputStream rỗng)
                 byteBuffer.write(buffer,0,len);//buffer: nguồn, 0: chỉ số bắt đầu lấy từ buffer, len: từ chỉ số 0 lấy đúng len byte
@@ -57,7 +53,6 @@ import org.json.JSONObject;
             return byteBuffer.toByteArray();//byteBuffer là đối tương chứa nhiều thứ, không chỉ chứa mỗi byte lấy tu buffer, lenh de byteBuffer loc lay cac byte nhan tu buffer
                                             //Gỉa sử trường hợp k cần Storage của Supabase, link lưu ở Database của supabase là link dẫn đến file trong storage điện thoại giáo viên
                                            // hoặc file trong tài khoản gg drive,onedrive của giáo viên, k thể vì tính bảo mật nên cần storage trong supabase để lưu file vật lý pdf, docs,... rất nặng
-
         }
 
 
@@ -70,6 +65,7 @@ import org.json.JSONObject;
         public static void uploadFileToSupabase(byte[] fileBytes,String fileName, String bucketName, String tabbleName,JSONObject jsonBoday,
                                                 String urlColumnName,SupabaseCallback callback){
         String uploadUrl= SUPABASE_STORAGE_URL+ bucketName +"/"+ fileName;
+        String assignmentPublicUrl= SUPABASE_STORAGE_URL+"public/"+ bucketName +"/"+ fileName;
         RequestBody body = RequestBody.create(fileBytes);
         Request request = new Request.Builder().url(uploadUrl).addHeader("apikey",SUPABASE_KEY).addHeader("Authorization","Bearer "+SUPABASE_KEY).post(body).build();//request.newBuilder() là xay 1 request tu 1 request cu; new Request.Builder() la xay 1 cai hoan toan moi
                                                                                                                                                                                        //get la lay du lieu tu server, post la dua du lieu len server
@@ -89,7 +85,7 @@ import org.json.JSONObject;
                         Log.d("Supabase", "onResponse: Upload thành công ");//k thông báo thành công lưu vào Storage supabase vì thành công lưu vào Database supabase hiển nhiên thành công ở Storage supabase,nên chỉ thông báo thành công ở Database thôi
                         //Upload lên Storage thành công, lưu url vào Database
                         try{
-                            jsonBoday.put(urlColumnName,uploadUrl);//ban đầu jsonTeacher{id:..title:..teacherId:..createdTime..deadline,chạy dòng này jsonTeacher sẽ có thêm 1 trường là publicUrl
+                            jsonBoday.put(urlColumnName,assignmentPublicUrl);//ban đầu jsonTeacher{id:..title:..teacherId:..createdTime..deadline,chạy dòng này jsonTeacher sẽ có thêm 1 cột là urlColumnName chưa url public dan den file bt luu o storage supabase
                             saveToSupabaseDatabase(tabbleName,jsonBoday,callback);//sau khi jsonTeacher đc thêm trường publicUrl ở dòng trên, thì nó đủ tất cả thông tin để lưu vào Database
                         }catch(Exception e){
                             Log.e("Error", "onResponse: Lỗi thêm dữ liệu URL vào JSON ",e);
@@ -109,7 +105,6 @@ import org.json.JSONObject;
                 }
             });
     }
-
 
 
     //Ham luu các thông tin của assignment, submission vào Database Supabase
@@ -134,7 +129,7 @@ import org.json.JSONObject;
                 public void onResponse(@NonNull Call call, @NonNull Response response) throws IOException {
                     if(response.isSuccessful()){
                         Log.d("Supabase", "onResponse:Lưu bài tập vào Database thành công");
-                        if(callback!=null) callback.onSuccess("Giao bài tập lên hệ thống thành công");
+                        if(callback!=null) callback.onSuccess("Gửi bài tập lên hệ thống thành công");
                     }
                   else{
                         Log.e("Supabase", "onResponse: Lỗi ở Database server: "+response.code());
@@ -145,8 +140,8 @@ import org.json.JSONObject;
         });
         }
 
-        public static void getAssignmentsList(String classId, SupabaseCallback callback){
-            String assignmentsDatabaseUrl=SUPABASE_DATABASE_URL+ "assignments?order=assignmentDeadline.asc&classId=eq."+Uri.encode(classId);//oder: yeu cau, .asc: sắp xếp theo thời gian tăng dần
+        public static void getAssignmentsList(String classId, SupabaseCallback callback){//lấy danh sách bài tập theo mã lớp
+            String assignmentsDatabaseUrl=SUPABASE_DATABASE_URL+ "assignments?classId=eq."+Uri.encode(classId)+"&order=assignmentDeadline.asc";//oder: yeu cau, .asc: sắp xếp theo thời gian tăng dần
             Request request = new Request.Builder().url(assignmentsDatabaseUrl).addHeader("apikey",SUPABASE_KEY).addHeader("Authorization","Bearer "+SUPABASE_KEY).get().build();
             client.newCall(request).enqueue(new Callback() {
                 @Override
@@ -170,8 +165,8 @@ import org.json.JSONObject;
             });
         }
 
-        public static void getSubmissionsList(String assignmentId,SupabaseCallback callback){
-            String submissionsDatabaseUrl=SUPABASE_DATABASE_URL+"submissions?order=submissionTime.asc&assignmentId=eq."+Uri.encode(assignmentId);
+        public static void getSubmissionsOfAAssignemt(String assignmentId,SupabaseCallback callback){//lấy danh sách nộp bài theo mã bài tập
+           String submissionsDatabaseUrl=SUPABASE_DATABASE_URL+"submissions?assignmentId=eq."+Uri.encode(assignmentId)+"&select=*,assignments(assignmentDeadline),profiles(full_name)";
             Request request=new Request.Builder().url(submissionsDatabaseUrl).addHeader("apikey",SUPABASE_KEY).addHeader("Authorization","Bearer "+SUPABASE_KEY).get().build();
             client.newCall(request).enqueue(new Callback() {
                 @Override
@@ -193,5 +188,212 @@ import org.json.JSONObject;
                 }
             });
         }
+    public static void getSubmissionsOfAStudent(String studentId,SupabaseCallback callback){
 
+        String submissionsDatabaseUrl=SUPABASE_DATABASE_URL+"submissions?studentId=eq."+Uri.encode(studentId)+"&select=*,assignments(assignmentTitle,assignmentDeadline,assignmentDescription,assignmentId,assignmentPublicUrl)";
+        Request request=new Request.Builder().url(submissionsDatabaseUrl).addHeader("apikey",SUPABASE_KEY).addHeader("Authorization","Bearer "+SUPABASE_KEY).get().build();
+        client.newCall(request).enqueue(new Callback() {
+            @Override
+            public void onFailure(@NonNull Call call, @NonNull IOException e) {
+                Log.e("Supabase", "onFailure: Lỗi kết nối Database ",e );
+                if(callback!=null) callback.onError("Lỗi kết nối mạng, không thể kết nối với Database server");
+            }
+            @Override
+            public void onResponse(@NonNull Call call, @NonNull Response response) throws IOException {
+                if(response.isSuccessful()){
+                    Log.d("Supabase", "onResponse: Lấy danh sách bài nộp từ Database thành công");
+                    if(callback!=null&&response.body()!=null) callback.onSuccess(response.body().string());//dĩ nhiên callback phải có dk khác null,có thể vì 1 lý do nào đó response.body rỗng, phải đảm bảo response.body k rỗng
+                }
+                else{
+                    Log.e("Supabase", "onResponse:Lỗi ở Database server"+response.code());
+                    if(callback!=null) callback.onError("Lỗi lấy danh sách bài làm tại Database server("+response.code()+")");
+                }
+                response.close();
+            }
+        });
     }
+        public static void getStudentByClass(String classId, SupabaseCallback callback){
+            String studentDatabaseUrl = SUPABASE_DATABASE_URL+"students?classId=eq."+Uri.encode(classId)+"&select=studentId,studentCode,profiles(full_name)";
+            Request request=new Request.Builder().url(studentDatabaseUrl).addHeader("apikey",SUPABASE_KEY).addHeader("Authorization","Bearer "+SUPABASE_KEY).get().build();
+            client.newCall(request).enqueue(new Callback() {
+                @Override
+                public void onFailure(@NonNull Call call, @NonNull IOException e) {
+                    Log.e("Supabase", "onFailure:Lỗi kết nối Database ",e);
+                    if(callback!=null) callback.onError("Lỗi kết nối mạng, không thể kết nối với Database server");
+
+                }
+                @Override
+                public void onResponse(@NonNull Call call, @NonNull Response response) throws IOException {
+                    if(response.isSuccessful()){
+                        Log.d("Supabase", "onResponse:Lấy danh sách học sinh trong lớp từ Database thành công");
+                        if(callback!=null&&response.body()!=null) callback.onSuccess(response.body().string());
+                    }
+                    else{
+                        Log.e("Supabase", "onResponse:Lỗi ở Database server "+response.code());
+                        if(callback!=null) callback.onError("Lỗi lấy danh sách học sinh trong lớp tại Database server ( "+response.code()+" )");
+                    }
+                    response.close();
+                }
+            });
+        }
+
+
+    public static void insertDataWithToken(String tableName, JSONObject json,
+                                           String accessToken, SupabaseCallback callback) {
+        String url = SUPABASE_DATABASE_URL + tableName;
+        MediaType JSON= MediaType.parse("application/json;charset=utf-8");
+        RequestBody body = RequestBody.create(json.toString(), JSON);
+        Request request = new Request.Builder()
+                .url(url)
+                .addHeader("apikey", SUPABASE_KEY)
+                .addHeader("Authorization", "Bearer " + accessToken) // ← token của user, không phải anon key
+                .addHeader("Content-Type", "application/json")
+                .addHeader("Prefer", "return=minimal")
+                .post(body)
+                .build();
+        client.newCall(request).enqueue(new Callback() {
+            @Override
+            public void onFailure(@NonNull Call call, @NonNull IOException e) {
+                if (callback != null) callback.onError("Lỗi kết nối mạng");
+            }
+            @Override
+            public void onResponse(@NonNull Call call, @NonNull Response response) throws IOException {
+                try {
+                    if (response.isSuccessful()) {
+                        if (callback != null) callback.onSuccess("Lưu thành công");
+                    } else {
+                        String err = response.body() != null ? response.body().string() : "";
+                        if (callback != null) callback.onError("Lỗi (Code: " + response.code() + "): " + err);
+                    }
+                } finally {
+                    response.close();
+                }
+            }
+        });
+    }
+
+
+    // Hàm dùng chung để GET dữ liệu theo điều kiện columnName=value
+    public static void getData(String tableName, String columnName, String value, SupabaseCallback callback) {
+        String url = SUPABASE_DATABASE_URL + tableName + "?" + columnName + "=eq." + Uri.encode(value);
+        Request request = new Request.Builder()
+                .url(url)
+                .addHeader("apikey", SUPABASE_KEY)
+                .addHeader("Authorization", "Bearer " + SUPABASE_KEY)
+                .get()
+                .build();
+        client.newCall(request).enqueue(new Callback() {
+            @Override
+            public void onFailure(@NonNull Call call, @NonNull IOException e) {
+                Log.e("Supabase", "getData onFailure", e);
+                if (callback != null) callback.onError("Lỗi kết nối mạng");
+            }
+            @Override
+            public void onResponse(@NonNull Call call, @NonNull Response response) throws IOException {
+                try {
+                    if (response.isSuccessful()) {
+                        String body = response.body() != null ? response.body().string() : "[]";
+                        if (callback != null) callback.onSuccess(body);
+                    } else {
+                        String errorBody = response.body() != null ? response.body().string() : "";
+                        Log.e("Supabase", "getData lỗi " + response.code() + " | " + errorBody);
+                        if (callback != null) callback.onError("Lỗi lấy dữ liệu (Code: " + response.code() + ")");
+                    }
+                } finally {
+                    response.close();
+                }
+            }
+        });
+    }
+
+    // Hàm đăng ký Auth
+    public static void register(String email, String password, SupabaseCallback callback) {
+        try {
+            JSONObject json = new JSONObject();
+            json.put("email", email);
+            json.put("password", password);
+            String url = SUPABASE_AUTH_URL+"signup";
+            MediaType JSON_TYPE = MediaType.parse("application/json;charset=utf-8");
+            RequestBody body = RequestBody.create(json.toString(), JSON_TYPE);
+            Request request = new Request.Builder()
+                    .url(url)
+                    .addHeader("apikey", SUPABASE_KEY)
+                    .addHeader("Authorization", "Bearer " + SUPABASE_KEY)
+                    .addHeader("Content-Type", "application/json")
+                    .post(body)
+                    .build();
+            client.newCall(request).enqueue(new Callback() {
+                @Override
+                public void onFailure(@NonNull Call call, @NonNull IOException e) {
+                    Log.e("Supabase", "register onFailure", e);
+                    if (callback != null) callback.onError("Lỗi kết nối mạng");
+                }
+                @Override
+                public void onResponse(@NonNull Call call, @NonNull Response response) throws IOException {
+                    try {
+                        String responseBody = response.body() != null ? response.body().string() : "";
+                        if (response.isSuccessful()) {
+                            if (callback != null) callback.onSuccess(responseBody);
+                        } else {
+                            Log.e("Supabase", "register lỗi " + response.code() + " | " + responseBody);
+                            String msg;
+                            if (responseBody.contains("user_already_exists")) {
+                                msg = "Email này đã được đăng ký, vui lòng dùng email khác";
+                            } else {
+                                msg = "Lỗi đăng ký (Code: " + response.code() + ")";
+                            }
+                            if (callback != null) callback.onError(msg);
+                        }
+                    } finally {
+                        response.close();
+                    }
+                }
+            });
+        } catch (Exception e) {
+            Log.e("Supabase", "register exception", e);
+        }
+    }
+
+    // Hàm đăng nhập Auth
+    public static void login(String email, String password, SupabaseCallback callback) {
+        try {
+            JSONObject json = new JSONObject();
+            json.put("email", email);
+            json.put("password", password);
+            String url = SUPABASE_AUTH_URL+"token?grant_type=password";
+            MediaType JSON_TYPE = MediaType.parse("application/json;charset=utf-8");
+            RequestBody body = RequestBody.create(json.toString(), JSON_TYPE);
+            Request request = new Request.Builder()
+                    .url(url)
+                    .addHeader("apikey", SUPABASE_KEY)
+                    .addHeader("Authorization", "Bearer " + SUPABASE_KEY)
+                    .addHeader("Content-Type", "application/json")
+                    .post(body)
+                    .build();
+            client.newCall(request).enqueue(new Callback() {
+                @Override
+                public void onFailure(@NonNull Call call, @NonNull IOException e) {
+                    Log.e("Supabase", "login onFailure", e);
+                    if (callback != null) callback.onError("Lỗi kết nối mạng");
+                }
+                @Override
+                public void onResponse(@NonNull Call call, @NonNull Response response) throws IOException {
+                    try {
+                        String responseBody = response.body() != null ? response.body().string() : "";
+                        if (response.isSuccessful()) {
+                            if (callback != null) callback.onSuccess(responseBody);
+                        } else {
+                            Log.e("Supabase", "login lỗi " + response.code() + " | " + responseBody);
+                            if (callback != null) callback.onError("Email hoặc mật khẩu không đúng");
+                        }
+                    } finally {
+                        response.close();
+                    }
+                }
+            });
+        } catch (Exception e) {
+            Log.e("Supabase", "login exception", e);
+        }
+    }
+    }
+

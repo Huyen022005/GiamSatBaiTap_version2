@@ -8,6 +8,22 @@
     android:orientation="vertical"
     tools:context=".TeacherHomeActivity">
 
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <Button
+            android:id="@+id/btnLogoutTea"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Đăng xuất"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintHorizontal_bias="1.0"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
     <TabHost
         android:id="@+id/teacherTabHost"
         android:layout_width="match_parent"
@@ -33,7 +49,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:orientation="vertical">
-                    <include layout="@layout/giao_bai_tap"
+                    <include layout="@layout/send_assignment"
                     />
 
                 </LinearLayout>
@@ -42,19 +58,12 @@
                     android:id="@+id/teachertab2"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:orientation="vertical"
+                    android:orientation="vertical">
+                <include layout="@layout/assignment_list_of_teacher"
                     />
 
-                <LinearLayout
-                    android:id="@+id/teachertab3"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:orientation="vertical"/>
-                <LinearLayout
-                    android:id="@+id/teachertab4"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:orientation="vertical"/>
+                </LinearLayout>
+
             </FrameLayout>
 
         </LinearLayout>

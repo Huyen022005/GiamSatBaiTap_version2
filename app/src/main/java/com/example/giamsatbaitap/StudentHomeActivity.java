@@ -2,9 +2,11 @@ package com.example.giamsatbaitap;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
+import android.widget.Button;
 import android.widget.ListView;
 import android.widget.TabHost;
 import android.widget.Toast;
@@ -15,22 +17,23 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import com.example.giamsatbaitap.network.SupabaseManager;
 import com.example.giamsatbaitap.session.SessionManager;
-import com.example.giamsatbaitap.session.Constant;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 
 public class StudentHomeActivity extends AppCompatActivity {
+    Button btnLogoutStu;
     TabHost studentTabHost;
-    ListView lvAssignmentList;
-    ArrayList<String> listDisplay;//listDisplay la data, kich thuoc data luon thay doi khi giao vien them bai tap, nen kieu du lieu cua data la ArrayList,k dung array dc vi array co kich thuoc co dịnh
-                                  //listDisplay:chứa title-thoi gian
-                                 //String la kieu du lieu cua moi ptu(title-thoi gian)
 
-    ArrayList<JSONObject> listOrginalData;
-    ArrayAdapter<String> adapter;//Adapter chi quan tam kieu du lieu cua ptu trong data, chu k qtam kieu du lieu cua data
+    ListView lvUnSubmissionOnTime, lvSubmissionLate, lvUnSubmissionLate;
+    ArrayList<String> unSubmissionOnTimeDisplay, submissionLateDisplay, unSubmissionLateDisplay;
+    ArrayList<JSONObject> unSubmissionOnTimeOrginal, submissionLateOrginal, unSubmissionLateOrginal;
+    ArrayAdapter<String> unSubmissionOnTimeAdapter, submissionLateAdapter, unSubmissionLateAdapter;
 
 
     @Override
@@ -38,7 +41,7 @@ public class StudentHomeActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_student_home);
-        String studentId= SessionManager.currentUserId;
+
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
             Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
             v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
@@ -48,53 +51,196 @@ public class StudentHomeActivity extends AppCompatActivity {
         createStudentTab();
         setUpAdapter();
         navigateSpecificAssignment();
-        showAssignmentList();
-
+        showAssigmentList(SessionManager.currentClassId, SessionManager.currentUserId);
+        logoutStu();
 
     }
 
-    public void anhXaStudent() {
+
+
+    private void anhXaStudent() {
+        btnLogoutStu=findViewById(R.id.btnLogoutStu);
         studentTabHost = findViewById(R.id.studentTabHost);
-        lvAssignmentList=findViewById(R.id.lvAssignmentList);
+        lvUnSubmissionOnTime = findViewById(R.id.lvUnSubmissionOnTime);
+        lvSubmissionLate = findViewById(R.id.lvSubmissionLate);
+        lvUnSubmissionLate = findViewById(R.id.lvUnSubmissionLate);
     }
-    public void createStudentTab(){
+
+    private void createStudentTab() {
         studentTabHost.setup();
 
-        TabHost.TabSpec stuSpec1,stuSpec2,stuSpec3;
+        TabHost.TabSpec stuSpec1, stuSpec2;
 
-        stuSpec1=studentTabHost.newTabSpec("stuT1");
+        stuSpec1 = studentTabHost.newTabSpec("stuT1");
         stuSpec1.setContent(R.id.studenttab1);
         stuSpec1.setIndicator("Bài tập còn hạn");
         studentTabHost.addTab(stuSpec1);
 
 
-        stuSpec2=studentTabHost.newTabSpec("stuT2");
+        stuSpec2 = studentTabHost.newTabSpec("stuT2");
         stuSpec2.setContent(R.id.studenttab2);
         stuSpec2.setIndicator("Bài tập hết hạn");
         studentTabHost.addTab(stuSpec2);
 
 
-        stuSpec3=studentTabHost.newTabSpec("stuT3");
-        stuSpec3.setContent(R.id.studenttab3);
-        stuSpec3.setIndicator("Hỏi đáp giáo viên");
-        studentTabHost.addTab(stuSpec3);
 
     }
+
     private void setUpAdapter() {
-        listDisplay = new ArrayList<>();
-        listOrginalData=new ArrayList<>();
-        adapter = new ArrayAdapter<>(StudentHomeActivity.this, android.R.layout.simple_list_item_1,listDisplay);
-        lvAssignmentList.setAdapter(adapter);
+        unSubmissionOnTimeDisplay = new ArrayList<>();
+        submissionLateDisplay = new ArrayList<>();
+        unSubmissionLateDisplay = new ArrayList<>();
+
+        unSubmissionOnTimeOrginal = new ArrayList<>();
+        submissionLateOrginal = new ArrayList<>();
+        unSubmissionLateOrginal = new ArrayList<>();
+
+        unSubmissionOnTimeAdapter = new ArrayAdapter<>(StudentHomeActivity.this, android.R.layout.simple_list_item_1, unSubmissionOnTimeDisplay);
+        submissionLateAdapter = new ArrayAdapter<>(StudentHomeActivity.this, android.R.layout.simple_list_item_1, submissionLateDisplay);
+        unSubmissionLateAdapter = new ArrayAdapter<>(StudentHomeActivity.this, android.R.layout.simple_list_item_1, unSubmissionLateDisplay);
+
+        lvUnSubmissionOnTime.setAdapter(unSubmissionOnTimeAdapter);
+        lvSubmissionLate.setAdapter(submissionLateAdapter);
+        lvUnSubmissionLate.setAdapter(unSubmissionLateAdapter);
     }
+
+    private void showAssigmentList(String classId, String studentId) {
+        SupabaseManager.getAssignmentsList(classId, new SupabaseManager.SupabaseCallback() {
+                    @Override
+                    public void onSuccess(String assignmentList) {
+                        SupabaseManager.getSubmissionsOfAStudent(studentId, new SupabaseManager.SupabaseCallback() {
+                                    @Override
+                                    public void onSuccess(String submissionList) {
+                                        try {
+                                            JSONArray allAssignment = new JSONArray(assignmentList);
+                                            JSONArray allSubmission = new JSONArray(submissionList);
+
+                                            HashSet<String> submissionOnTime = new HashSet<>();//đã nộp đúng hạn
+                                            HashSet<String> submissionLate = new HashSet<>();//đã nộp muộn hạn
+                                            HashSet<String> unSubmissionOnTime = new HashSet<>();//chưa nộp còn hạn
+                                            HashSet<String> unSubmissionLate = new HashSet<>();//chưa nộp hết hạn
+
+
+                                            unSubmissionOnTimeDisplay.clear();
+                                            submissionLateDisplay.clear();
+                                            unSubmissionLateDisplay.clear();
+
+                                            unSubmissionOnTimeOrginal.clear();
+                                            submissionLateOrginal.clear();
+                                            unSubmissionLateOrginal.clear();
+
+
+                                            for (int i = 0; i < allSubmission.length(); i++) {
+
+                                                JSONObject submissionObject = allSubmission.getJSONObject(i);
+                                                long submissionTime = submissionObject.getLong("submissionTime");
+
+
+                                                JSONObject assignmentObject = submissionObject.getJSONObject("assignments");
+                                                String assignmentTitle = assignmentObject.getString("assignmentTitle");
+                                                long assignmentDeadline = assignmentObject.getLong("assignmentDeadline");
+                                                String assignmentId= assignmentObject.getString("assignmentId");
+
+
+                                                if (submissionTime > assignmentDeadline) {
+                                                    submissionLate.add(assignmentId);
+                                                    submissionLateDisplay.add(assignmentTitle);
+                                                    submissionLateOrginal.add(assignmentObject);
+
+                                                } else{
+                                                    submissionOnTime.add(assignmentId);
+                                                }
+                                            }
+
+
+                                            for (int i = 0; i < allAssignment.length(); i++) {
+                                                JSONObject assignmentObject = allAssignment.getJSONObject(i);
+                                                String assignmentTitle = assignmentObject.getString("assignmentTitle");
+                                                String assignmentId = assignmentObject.getString("assignmentId");
+                                                long assignmentDeadline = assignmentObject.getLong("assignmentDeadline");
+
+                                                if (!submissionLate.contains(assignmentId) && !submissionOnTime.contains(assignmentId)) {
+                                                    if (System.currentTimeMillis() > assignmentDeadline) {
+                                                        unSubmissionLate.add(assignmentId);
+                                                        unSubmissionLateDisplay.add(assignmentTitle);
+                                                        unSubmissionLateOrginal.add(assignmentObject);
+                                                    }
+                                                    else {
+                                                        unSubmissionOnTime.add(assignmentId);
+                                                        unSubmissionOnTimeDisplay.add(assignmentTitle);
+                                                        unSubmissionOnTimeOrginal.add(assignmentObject);
+                                                    }
+                                                }
+                                            }
+                                            runOnUiThread(() -> {
+                                                unSubmissionOnTimeAdapter.notifyDataSetChanged();
+                                                submissionLateAdapter.notifyDataSetChanged();
+                                                unSubmissionLateAdapter.notifyDataSetChanged();
+                                            });
+
+                                        } catch (Exception e) {
+                                            Log.e("Supabase", "Lỗi đọc dữ liệu JSON từ Database server ", e);
+                                        }
+                                    }
+
+                                    @Override
+                                    public void onError(String errorMessage) {
+                                        runOnUiThread(() -> Toast.makeText(StudentHomeActivity.this, errorMessage, Toast.LENGTH_LONG).show());
+                                    }
+                                }
+                        );
+                    }
+
+                    @Override
+                    public void onError(String errorMessage) {
+                        runOnUiThread(() -> Toast.makeText(StudentHomeActivity.this, errorMessage, Toast.LENGTH_LONG).show());
+                    }
+                }
+        );
+    }
+
+
     private void navigateSpecificAssignment() {
-        lvAssignmentList.setOnItemClickListener(new AdapterView.OnItemClickListener() {
+        lvUnSubmissionOnTime.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             @Override
             public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
-                JSONObject selectedAssignment = listOrginalData.get(position);
-                Intent intent = new Intent(StudentHomeActivity.this,SpecificAssignmentActivity.class);
-                intent.putExtra("assignmentInformation",selectedAssignment.toString());
-                startActivity(intent);
+                JSONObject selectedAssignment = unSubmissionOnTimeOrginal.get(position);
+                Intent intentStudentHome = new Intent(StudentHomeActivity.this, SpecificAssignmentActivity.class);
+                intentStudentHome.putExtra("assignmentInformation", selectedAssignment.toString());
+                startActivity(intentStudentHome);
+            }
+        });
+
+        lvSubmissionLate.setOnItemClickListener(new AdapterView.OnItemClickListener() {
+            @Override
+            public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
+                JSONObject selectedAssignment = submissionLateOrginal.get(position);
+                Intent intentStudentHome = new Intent(StudentHomeActivity.this, SpecificAssignmentActivity.class);
+                intentStudentHome.putExtra("assignmentInformation", selectedAssignment.toString());
+                startActivity(intentStudentHome);
+            }
+        });
+
+        lvUnSubmissionLate.setOnItemClickListener(new AdapterView.OnItemClickListener() {
+            @Override
+            public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
+                JSONObject selectedAssignment = unSubmissionLateOrginal.get(position);
+                Intent intentStudentHome = new Intent(StudentHomeActivity.this, SpecificAssignmentActivity.class);
+                intentStudentHome.putExtra("assignmentInformation", selectedAssignment.toString());
+                startActivity(intentStudentHome);
             }
         });
     }
+    private void logoutStu() {
+        btnLogoutStu.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(StudentHomeActivity.this, LoginActivity.class));
+                finish();
+            }
+        });
+    }
+
 }
+
+

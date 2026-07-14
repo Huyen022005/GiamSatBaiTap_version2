@@ -16,7 +16,7 @@
         android:textStyle="bold" />
 
     <ListView
-        android:id="@+id/lvAssignmentList"
+        android:id="@+id/lvUnSubmissionOnTime"
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 </LinearLayout>
